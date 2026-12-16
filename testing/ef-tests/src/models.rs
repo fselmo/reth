@@ -476,6 +476,8 @@ pub enum ForkSpec {
     Osaka,
     /// Amsterdam.
     Amsterdam,
+    /// Bogota.
+    Bogota,
     /// Prague to Osaka at timestamp 15,000.
     PragueToOsakaAtTime15k,
     /// First mainnet blob-parameter-only update.
@@ -527,7 +529,7 @@ impl ForkSpec {
 
         let scheduled = match self {
             Self::BPO1 => vec![(0, BlobParams::bpo1())],
-            Self::BPO2 | Self::Amsterdam | Self::BPO2ToAmsterdamAtTime15k => {
+            Self::BPO2 | Self::Amsterdam | Self::Bogota | Self::BPO2ToAmsterdamAtTime15k => {
                 vec![(0, BlobParams::bpo2())]
             }
             Self::OsakaToBPO1AtTime15k => vec![(15_000, BlobParams::bpo1())],
@@ -598,6 +600,7 @@ impl ForkSpec {
             Self::Prague => spec_builder.prague_activated(),
             Self::Osaka => spec_builder.osaka_activated(),
             Self::Amsterdam => spec_builder.amsterdam_activated(),
+            Self::Bogota => spec_builder.bogota_activated(),
             Self::PragueToOsakaAtTime15k => spec_builder
                 .prague_activated()
                 .with_fork(EthereumHardfork::Osaka, ForkCondition::Timestamp(15_000)),
@@ -758,6 +761,7 @@ fn fixture_chain_spec(
         (ForkSpec::BPO1, EthereumHardfork::Bpo1, BlobParams::bpo1()),
         (ForkSpec::BPO2, EthereumHardfork::Bpo2, BlobParams::bpo2()),
         (ForkSpec::Amsterdam, EthereumHardfork::Amsterdam, BlobParams::bpo2()),
+        (ForkSpec::Bogota, EthereumHardfork::Bogota, BlobParams::bpo2()),
     ];
     let mut scheduled = BTreeMap::new();
     for (fork, hardfork, defaults) in
@@ -820,6 +824,28 @@ mod tests {
         ] {
             assert_eq!(spec.blob_params_at_timestamp(0), Some(BlobParams::bpo2()));
         }
+    }
+
+    #[test]
+    fn bogota_fixture_activates_bogota_with_its_blob_schedule() {
+        let config: FixtureConfig = serde_json::from_value(serde_json::json!({
+            "network": "Bogota",
+            "blobSchedule": {
+                "Amsterdam": {"target": "0x0e", "max": "0x15", "baseFeeUpdateFraction": "0xb24b3f"},
+                "Bogota": {"target": "0x10", "max": "0x18", "baseFeeUpdateFraction": "0xb24b3f"}
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            ForkSpec::Bogota.to_chain_spec().blob_params_at_timestamp(0),
+            Some(BlobParams::bpo2())
+        );
+        let spec =
+            fixture_chain_spec(&Header::default(), &State::default(), ForkSpec::Bogota, &config)
+                .unwrap();
+        assert!(spec.hardforks.fork(EthereumHardfork::Bogota).active_at_timestamp(0));
+        let params = spec.blob_params_at_timestamp(0).unwrap();
+        assert_eq!((params.target_blob_count, params.max_blob_count), (16, 24));
     }
 
     #[test]
